@@ -52,6 +52,37 @@ input[type="number"]{font-size:16px;cursor:pointer;touch-action:manipulation}
 .workout-ex .sets tbody tr.swipe-set .swipe-delete{display:none;position:absolute;z-index:20;top:50%;left:3px;transform:translateY(-50%);background:#991b1b;color:white;border:1px solid white;border-radius:9px;min-height:40px;padding:5px 7px;font-size:12px;white-space:nowrap;box-shadow:0 2px 5px #7f1d1d55;touch-action:manipulation;cursor:pointer}
 .workout-ex .sets tbody tr.swipe-set.delete-armed .swipe-delete{display:block}
 .workout-ex .swipe-help{font-size:11px;color:#718096;margin-top:5px}
+
+
+/* MyGym 7.4: stationary rounded frame with swipeable cells inside */
+.workout-ex .sets{border-collapse:separate;border-spacing:0 9px}
+.workout-ex .sets tbody tr.swipe-set{
+ border-radius:16px!important;
+ background:#e7eef8!important;
+ box-shadow:inset 0 0 0 2px #9eb3d0,0 2px 5px rgba(30,41,59,.13)!important;
+ isolation:isolate;
+}
+.workout-ex .sets tbody tr.swipe-set.done-set,
+.workout-ex .sets tbody tr.swipe-set.swipe-preview-done{background:#24d765!important;box-shadow:inset 0 0 0 2px #087d35,0 2px 5px rgba(0,90,30,.2)!important}
+.workout-ex .sets tbody tr.swipe-set.delete-armed,
+.workout-ex .sets tbody tr.swipe-set.swipe-preview-delete{background:#f12c37!important;box-shadow:inset 0 0 0 2px #aa1121,0 2px 5px rgba(120,0,0,.2)!important}
+.workout-ex .sets tbody tr.swipe-set td,
+.workout-ex .sets tbody tr.swipe-set.done-set td,
+.workout-ex .sets tbody tr.swipe-set.delete-armed td,
+.workout-ex .sets tbody tr.swipe-set.swipe-preview-done td,
+.workout-ex .sets tbody tr.swipe-set.swipe-preview-delete td{
+ background:transparent!important;border:0!important;box-shadow:none!important;
+}
+.workout-ex .sets tbody tr.swipe-set td:first-child,
+.workout-ex .sets tbody tr.swipe-set td:last-child{border:0!important}
+.mg-dialog-backdrop{position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+.mg-dialog-panel{width:min(100%,380px);border-radius:18px;background:#fff;color:#1e293b;padding:22px;box-shadow:0 15px 50px #0005}
+.mg-dialog-panel h3{margin:0 0 12px;font-size:19px}
+.mg-dialog-panel p{margin:0 0 22px;overflow-wrap:anywhere;line-height:1.5}
+.mg-dialog-actions{display:flex;justify-content:flex-end;gap:10px}
+.mg-dialog-actions button{padding:10px 16px;border-radius:10px;min-height:42px}
+.mg-dialog-danger{background:#dc2626!important;color:#fff!important;border:0!important}
+
 </style></head><body><main><header><div><h1>MyGym <span style="color:#2265e8">7.3</span></h1><div class="muted">Тренировки без лишних действий</div></div><span class="tag" id="saved">Данные на устройстве</span></header>
 <section id="training" class="tab active"><div class="card"><div class="row between"><div><div class="muted">Время тренировки</div><div class="timer" id="clock">00:00:00</div></div><div class="row"><button id="start" class="primary" onclick="startWorkout()">Начать тренировку</button><button id="finish" onclick="finishWorkout()" style="display:none">Завершить</button></div></div><div id="rest" class="muted" style="margin-top:10px"></div><div id="workoutNotice" class="muted" aria-live="polite"></div></div><div id="workout"></div></section>
 <section id="library" class="tab"><div class="card"><h2>Каталог упражнений</h2><input id="search" placeholder="Поиск упражнения..." style="width:100%" oninput="renderLibrary()"><div class="chips" id="filters"></div><div id="catalogItems"></div><div class="actions"><button onclick="addCustom()">＋ Своё упражнение</button></div></div></section>
@@ -100,10 +131,41 @@ function favorite(n){state.favorites=state.favorites.includes(n)?state.favorites
 function addCustom(){let n=prompt('Название нового упражнения');if(!n||!n.trim())return;n=n.trim();let kind=prompt('Тип упражнения: 1 — силовое, 2 — кардио, 3 — растяжка','1');if(kind===null)return;kind=({'1':'strength','2':'cardio','3':'timed'})[kind.trim()];if(!kind){alert('Выберите 1, 2 или 3');return}if(!state.custom.includes(n))state.custom.push(n);state.customKinds[n]=kind;save();renderLibrary()}
 function addExercise(name,phase){let kind=kindFor(name);state.ex.push({name,phase,kind,rest:90,sets:kind==='strength'?[{kg:0,reps:12,done:false}]:kind==='timed'?[{minutes:5,done:false}]:[{minutes:5,km:0,level:1,done:false}]});save();renderWorkout();closeModal();if(document.getElementById('library').classList.contains('active'))renderLibrary()}
 let removalNoticeTimer=null;
-function removeExercise(i){
+function mgExerciseTranslatedName(name){
+ const raw=String(name||'');
+ if(mygymLang==='ru')return MYGYM_RU_EXERCISES[raw]||raw;
+ const idx={en:0,es:1,zh:2}[mygymLang];
+ let key=raw;
+ if(!MYGYM_I18N[key]){
+  const match=Object.entries(MYGYM_RU_EXERCISES).find(([k,v])=>v===raw);
+  if(match)key=match[0];
+ }
+ return (MYGYM_I18N[key]&&MYGYM_I18N[key][idx])||mygymTranslateString(key)||raw;
+}
+function mgConfirmRemoveExercise(name){
+ return new Promise(resolve=>{
+  const existing=document.getElementById('mgDeleteDialog');if(existing)existing.remove();
+  const dialog=document.createElement('div');dialog.id='mgDeleteDialog';dialog.className='mg-dialog-backdrop';
+  const panel=document.createElement('div');panel.className='mg-dialog-panel';panel.setAttribute('role','alertdialog');panel.setAttribute('aria-modal','true');
+  const heading=document.createElement('h3');heading.textContent=mgText('Удалить упражнение?','Delete exercise?','¿Eliminar el ejercicio?','删除动作？');
+  const body=document.createElement('p');body.textContent=mgText('Удалить «','Delete “','¿Eliminar «','删除“')+mgExerciseTranslatedName(name)+mgText('» со всеми подходами?','” and all its sets?','» y todas sus series?','”及其全部组数？');
+  const actions=document.createElement('div');actions.className='mg-dialog-actions';
+  const cancel=document.createElement('button');cancel.type='button';cancel.textContent=mgText('Отмена','Cancel','Cancelar','取消');
+  const accept=document.createElement('button');accept.type='button';accept.className='mg-dialog-danger';accept.textContent=mgText('Удалить','Delete','Eliminar','删除');
+  const finish=(answer)=>{document.removeEventListener('keydown',onKey);dialog.remove();resolve(answer)};
+  const onKey=e=>{if(e.key==='Escape')finish(false)};
+  cancel.onclick=()=>finish(false);accept.onclick=()=>finish(true);
+  dialog.addEventListener('click',e=>{if(e.target===dialog)finish(false)});
+  actions.append(cancel,accept);panel.append(heading,body,actions);dialog.append(panel);document.body.append(dialog);
+  document.addEventListener('keydown',onKey);cancel.focus();
+ });
+}
+async function removeExercise(i){
  if(i<0||i>=state.ex.length)return;
- if(!confirm(mgText('Удалить упражнение «'+state.ex[i].name+'» со всеми подходами?', 'Delete exercise “'+state.ex[i].name+'” and all its sets?', '¿Eliminar el ejercicio «'+state.ex[i].name+'» y todas sus series?', '删除动作“'+state.ex[i].name+'”及其全部组数？')))return;
- state.ex.splice(i,1);
+ const exercise=state.ex[i];
+ if(!await mgConfirmRemoveExercise(exercise.name))return;
+ const index=state.ex.indexOf(exercise);if(index<0)return;
+ state.ex.splice(index,1);
  save();renderWorkout();
  const notice=document.getElementById('workoutNotice');
  notice.textContent=mgText('Упражнение удалено','Exercise deleted','Ejercicio eliminado','动作已删除');
