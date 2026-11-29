@@ -108,7 +108,7 @@ input[type="number"]{font-size:16px;cursor:pointer;touch-action:manipulation}
 .workout-ex .sets tbody tr.swipe-set.delete-armed{background:#dc2626!important;box-shadow:inset 0 0 0 2px #991b1b!important}
 .workout-ex .sets tbody tr.swipe-set .mg-swipe-content{overflow:visible!important}
 
-/* MyGym 7.7: unified swipe track and single clipping edge */
+/* MyGym 7.8: unified swipe track and single clipping edge */
 .workout-ex .sets{border-collapse:separate!important;border-spacing:0 6px!important;overflow:visible!important}
 .workout-ex .sets tbody tr.swipe-set{background:transparent!important;box-shadow:none!important}
 .workout-ex .sets tbody tr.swipe-set td.mg-swipe-frame{
@@ -288,7 +288,7 @@ function playBackgroundRest(seconds){
 function startRest(seconds){if(!seconds)return;enableSound();restEnd=Date.now()+seconds*1000;restAlerted=false;if(!playBackgroundRest(seconds))bell(1);tick()}
 function fmt(sec){sec=Math.max(0,Math.floor(sec));return [Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(x=>String(x).padStart(2,'0')).join(':')}
 function elapsed(){return state.elapsed+(state.startedAt?Math.floor((Date.now()-state.startedAt)/1000):0)}
-function tick(){document.getElementById('clock').textContent=fmt(elapsed());if(restEnd && Date.now()>=restEnd && !restAlerted){restAlerted=true;if(!backgroundRestAudio || backgroundRestAudio.paused)bell(2)}document.getElementById('rest').textContent=restEnd>Date.now()?'Отдых: '+Math.ceil((restEnd-Date.now())/1000)+' сек':restEnd?'Отдых завершён':''}
+function tick(){document.getElementById('clock').textContent=fmt(elapsed());if(restEnd && Date.now()>=restEnd && !restAlerted){restAlerted=true;if(!backgroundRestAudio || backgroundRestAudio.paused)bell(2)}document.getElementById('rest').textContent=restEnd>Date.now()?mgText('Отдых: ','Rest: ','Descanso: ','休息：')+Math.ceil((restEnd-Date.now())/1000)+mgText(' сек',' sec',' s',' 秒'):restEnd?mgText('Отдых завершён','Rest finished','Descanso terminado','休息结束'):''}
 setInterval(tick,1000);
 function startWorkout(){if(!state.startedAt){state.startedAt=Date.now();save()}document.getElementById('workoutNotice').textContent='Тренировка идёт';renderControls()}
 function renderControls(){const active=!!state.startedAt;document.getElementById('start').style.display=active?'none':'';document.getElementById('finish').style.display=active?'':'none';document.getElementById('finish').disabled=!active;document.getElementById('finish').className=active?'primary':'';tick()}
@@ -492,24 +492,29 @@ function saveCustomFromPicker(){let n=document.getElementById('customName').valu
 function closeModal(){document.getElementById('modal').classList.remove('open')}
 function historySetText(e,set){
  const kind=e.kind||'strength';
- if(kind==='timed')return `${Number(set.minutes)||0} мин`;
- if(kind==='cardio')return `${Number(set.minutes)||0} мин · ${Number(set.km)||0} км · уровень ${Number(set.level)||0}${hasCardioCalories(e.name)&&set.kcal!=null?' · '+(Number(set.kcal)||0)+' ккал':''}`;
- return `${Number(set.kg)||0} кг × ${Number(set.reps)||0} повт.`;
+ const min=mgText(' мин',' min',' min',' 分钟'),km=mgText(' км',' km',' km',' 公里'),kcal=mgText(' ккал',' kcal',' kcal',' 千卡');
+ if(kind==='timed')return `${Number(set.minutes)||0}${min}`;
+ if(kind==='cardio')return `${Number(set.minutes)||0}${min} · ${Number(set.km)||0}${km} · ${mgText('уровень','level','nivel','级别')} ${Number(set.level)||0}${hasCardioCalories(e.name)&&set.kcal!=null?' · '+(Number(set.kcal)||0)+kcal:''}`;
+ return `${Number(set.kg)||0}${mgText(' кг',' kg',' kg',' 公斤')} × ${Number(set.reps)||0}${mgText(' повт.',' reps',' rep.',' 次')}`;
 }
+function mgHistoryExerciseName(name){return typeof mgExerciseName==='function'?mgExerciseName(name):name}
 function renderHistory(){
+ const locale={ru:'ru-RU',en:'en-GB',es:'es-ES',zh:'zh-CN'}[mygymLang]||'ru-RU';
+ const doneCount=sets=>sets.filter(x=>x.done).length;
+ const countLabel=sets=>`${doneCount(sets)} ${mgText('выполнено из','completed of','completadas de','已完成，共')} ${sets.length}`;
  document.getElementById('historyItems').innerHTML=state.history.map((h,i)=>`<div class="card">
  <button class="row between" style="width:100%;text-align:left" onclick="toggleHistory(${i})" aria-expanded="${expandedHistory===i}">
- <b>${new Date(h.date).toLocaleString('ru-RU')}</b><span>${expandedHistory===i?'Скрыть ▲':'Подробнее ▼'}</span></button>
- <div class="muted">${h.durationSeconds?'Длительность: '+fmt(h.durationSeconds):'Время не записано'} ${h.kcal?' · ~'+h.kcal+' ккал':''}</div>
- ${expandedHistory===i?`<div style="margin-top:10px">${(h.ex||[]).map(e=>`<div class="card"><b>${esc(e.name)}</b><div class="muted">${(e.sets||[]).filter(x=>x.done).length} выполнено из ${(e.sets||[]).length}</div>${(e.sets||[]).map((set,j)=>`<div class="exrow"><span>Подход ${j+1}: ${historySetText(e,set)}</span><span>${set.done?'✓':'○'}</span></div>`).join('')}</div>`).join('')}</div><div class="actions"><button class="primary" onclick="repeatHistory(${i})">↻ Повторить тренировку</button></div>`:`<div style="margin-top:9px">${(h.ex||[]).map(e=>`<div class="exrow"><span>${esc(e.name)}</span><span class="muted">${(e.sets||[]).filter(x=>x.done).length} выполнено</span></div>`).join('')}</div>`}
- </div>`).join('')||'<div class="card">Пока нет тренировок</div>';
+ <b>${new Date(h.date).toLocaleString(locale)}</b><span>${expandedHistory===i?mgText('Скрыть ▲','Hide ▲','Ocultar ▲','收起 ▲'):mgText('Подробнее ▼','Details ▼','Detalles ▼','详情 ▼')}</span></button>
+ <div class="muted">${h.durationSeconds?mgText('Длительность: ','Duration: ','Duración: ','时长：')+fmt(h.durationSeconds):mgText('Время не записано','Duration not recorded','Duración no registrada','未记录时长')} ${h.kcal?' · ~'+h.kcal+mgText(' ккал',' kcal',' kcal',' 千卡'):''}</div>
+ ${expandedHistory===i?`<div style="margin-top:10px">${(h.ex||[]).map(e=>`<div class="card"><b>${esc(mgHistoryExerciseName(e.name))}</b><div class="muted">${countLabel(e.sets||[])}</div>${(e.sets||[]).map((set,j)=>`<div class="exrow"><span>${mgText('Подход','Set','Serie','组')} ${j+1}: ${historySetText(e,set)}</span><span>${set.done?'✓':'○'}</span></div>`).join('')}</div>`).join('')}</div><div class="actions"><button class="primary" onclick="repeatHistory(${i})">${mgText('↻ Повторить тренировку','↻ Repeat workout','↻ Repetir entrenamiento','↻ 重复训练')}</button></div>`:`<div style="margin-top:9px">${(h.ex||[]).map(e=>`<div class="exrow"><span>${esc(mgHistoryExerciseName(e.name))}</span><span class="muted">${doneCount(e.sets||[])} ${mgText('выполнено','completed','completadas','已完成')}</span></div>`).join('')}</div>`}
+ </div>`).join('')||`<div class="card">${mgText('Пока нет тренировок','No workouts yet','Aún no hay entrenamientos','暂无训练记录')}</div>`;
 }
 let expandedHistory=-1;
 function toggleHistory(i){expandedHistory=expandedHistory===i?-1:i;renderHistory()}
 function repeatHistory(i){
  const h=state.history[i];if(!h||!Array.isArray(h.ex))return;
- if(state.startedAt){alert('Сначала завершите текущую тренировку.');return}
- if(!confirm('Заменить текущий список упражнений на упражнения из истории? История останется без изменений.'))return;
+ if(state.startedAt){alert(mgText('Сначала завершите текущую тренировку.','Finish your current workout first.','Primero termina el entrenamiento actual.','请先结束当前训练。'));return}
+ if(!confirm(mgText('Заменить текущий список упражнений на упражнения из истории? История останется без изменений.','Replace the current exercise list with this workout? Workout history will remain unchanged.','¿Sustituir la lista actual de ejercicios por la de este entrenamiento? El historial no cambiará.','要用历史训练中的动作替换当前动作列表吗？训练历史不会改变。')))return;
  state.ex=JSON.parse(JSON.stringify(h.ex)).map(e=>({...e,sets:(e.sets||[]).map(set=>({...set,done:false}))}));
  state.elapsed=0;state.startedAt=null;save();renderWorkout();renderControls();tab('training');
 }
@@ -665,6 +670,8 @@ function mygymSetLanguage(lang){
  if(!MYGYM_LANG_NAMES[lang])return;
  mygymLang=lang;localStorage.setItem('mygym-ui-language',lang);
  if(typeof renderWorkout==='function')renderWorkout();
+ if(typeof renderHistory==='function')renderHistory();
+ if(typeof tick==='function')tick();
  mygymApplyTranslations();
 }
 const mygymLanguageObserver=new MutationObserver(()=>mygymApplyTranslations());
