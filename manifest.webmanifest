@@ -1,12 +1,12 @@
 {
   "name": "MyGym — дневник тренировок",
   "short_name": "MyGym",
-  "description": "Личный дневник тренировок",
+  "description": "Дневник тренировок и питания",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f4f6fa",
-  "theme_color": "#b00012",
+  "background_color": "#0c0d10",
+  "theme_color": "#0c0d10",
   "icons": [
     {
       "src": "icon-192.png",
